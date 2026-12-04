@@ -24,6 +24,7 @@ WRITE_RETRY_WINDOW = 5.0  # seconds
 CONNECT_TIMEOUT = 10.0  # seconds to wait for the broker's CONNACK
 RECONNECT_DELAY = 5.0  # after an unexpected disconnect
 RECONNECT_RETRY_DELAY = 30.0  # after a reconnect attempt itself fails
+_MQTT_NOT_AUTHORIZED = 135  # MQTT 5 reason code used by paho for a refused v3 session
 
 # Every device topic the broker publishes to: q/2/d/{device_id}/{suffix}
 _DEVICE_TOPIC_SUFFIXES = ("ack_", "bus_", "onl_", "ota_", "inf_", "loc_")
@@ -35,6 +36,10 @@ class _DeferredWrite(NamedTuple):
     pk: str
     dk: str
     props: dict
+
+
+class _MQTTAuthenticationError(ConnectionError):
+    """The broker rejected the access token during CONNACK."""
 
 
 class LandbookMQTTClient:
@@ -61,6 +66,7 @@ class LandbookMQTTClient:
         # from one this object already tore down, and are ignored.
         self._client: mqtt.Client | None = None
         self._connected = False
+        self._connack_reason: int | None = None
         self._connack = threading.Event()
         self._auto_reconnect = False
         self._reconnect_timer: threading.Timer | None = None
@@ -127,7 +133,27 @@ class LandbookMQTTClient:
         """
         with self._lifecycle_lock:
             self._auto_reconnect = True
-            self._open()
+            try:
+                self._open()
+            except _MQTTAuthenticationError as exc:
+                if not self._token_refresher:
+                    raise
+                _LOGGER.info("Landbook MQTT access token rejected; refreshing before retry")
+                try:
+                    new_token = self._token_refresher()
+                except Exception as refresh_exc:
+                    _LOGGER.warning(
+                        "Token refresh failed after MQTT authentication rejection: %s",
+                        refresh_exc,
+                    )
+                    raise exc from refresh_exc
+                # The refresher can halt reconnects when the refresh token is
+                # rejected. In that case its caller needs the original refusal
+                # rather than a second attempt with credentials known to be bad.
+                if not self._auto_reconnect:
+                    raise exc
+                self._bearer_token = new_token
+                self._open()
 
     def reconnect(self) -> None:
         """Tear down and re-establish the connection from scratch.
@@ -173,6 +199,7 @@ class LandbookMQTTClient:
         client.on_disconnect = self._on_disconnect
 
         with self._wire_lock:
+            self._connack_reason = None
             self._client = client
             self._connack.clear()
         try:
@@ -181,6 +208,8 @@ class LandbookMQTTClient:
             if not self._connack.wait(CONNECT_TIMEOUT):
                 raise ConnectionError("MQTT connection timed out")
             if not self._connected:
+                if self._connack_reason == _MQTT_NOT_AUTHORIZED:
+                    raise _MQTTAuthenticationError("MQTT connection refused: not authorized")
                 raise ConnectionError("MQTT connection refused")
         except BaseException:
             self._teardown()
@@ -342,6 +371,7 @@ class LandbookMQTTClient:
             if client is not self._client:
                 return
             if reason_code.is_failure:
+                self._connack_reason = reason_code.value
                 _LOGGER.error("Landbook MQTT connect failed: %s", reason_code)
                 self._connack.set()
                 return
