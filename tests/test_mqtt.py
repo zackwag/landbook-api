@@ -130,6 +130,66 @@ class TestConnect:
         broker.current.disconnect.assert_called_once()
         assert not client.is_connected
 
+    def test_auth_refusal_refreshes_token_and_retries_once(self, broker):
+        broker.connack = NOT_AUTHORIZED
+
+        def refresher():
+            broker.connack = ACCEPTED
+            return "Bearer new"
+
+        client = LandbookMQTTClient(
+            uid="u1", bearer_token="Bearer expired", token_refresher=refresher
+        )
+        client.connect()
+
+        assert len(broker.clients) == 2
+        broker.clients[0].username_pw_set.assert_called_once_with("", "Bearer expired")
+        broker.clients[1].username_pw_set.assert_called_once_with("", "Bearer new")
+        assert client.is_connected
+
+    def test_auth_refusal_with_failed_refresh_raises_original_error(self, broker):
+        broker.connack = NOT_AUTHORIZED
+        refresher = MagicMock(side_effect=RuntimeError("refresh down"))
+        client = LandbookMQTTClient(
+            uid="u1", bearer_token="Bearer expired", token_refresher=refresher
+        )
+
+        with pytest.raises(ConnectionError, match="not authorized"):
+            client.connect()
+
+        refresher.assert_called_once_with()
+        assert len(broker.clients) == 1
+        assert not client.is_connected
+
+    def test_auth_refusal_with_halting_refresh_raises_without_retry(self, broker):
+        broker.connack = NOT_AUTHORIZED
+        client = None
+
+        def refresher():
+            client.halt_reconnects()
+            return "Bearer new"
+
+        client = LandbookMQTTClient(
+            uid="u1", bearer_token="Bearer expired", token_refresher=refresher
+        )
+
+        with pytest.raises(ConnectionError, match="not authorized"):
+            client.connect()
+
+        assert len(broker.clients) == 1
+        assert not client.is_connected
+
+    def test_non_auth_connection_failure_does_not_refresh_token(self, broker, monkeypatch):
+        monkeypatch.setattr(mqtt_module, "CONNECT_TIMEOUT", 0.01)
+        broker.connack = None
+        refresher = MagicMock(return_value="Bearer new")
+        client = LandbookMQTTClient(uid="u1", bearer_token="Bearer old", token_refresher=refresher)
+
+        with pytest.raises(ConnectionError, match="timed out"):
+            client.connect()
+
+        refresher.assert_not_called()
+
     def test_no_connack_times_out_and_cleans_up(self, broker, client, monkeypatch):
         monkeypatch.setattr(mqtt_module, "CONNECT_TIMEOUT", 0.01)
         broker.connack = None
