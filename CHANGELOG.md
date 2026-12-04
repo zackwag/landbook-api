@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/zackwag/landbook-api/compare/v0.10.1...v0.10.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* refresh token after initial MQTT auth rejection ([#45](https://github.com/zackwag/landbook-api/issues/45)) ([74e7d87](https://github.com/zackwag/landbook-api/commit/74e7d87cba47917a8c00b601ad9a9bdb2d735f67))
+
 ## [0.10.1](https://github.com/zackwag/landbook-api/compare/v0.10.0...v0.10.1) (2026-11-18)
 
 
