@@ -151,7 +151,7 @@ class LandbookMQTTClient:
                 # rejected. In that case its caller needs the original refusal
                 # rather than a second attempt with credentials known to be bad.
                 if not self._auto_reconnect:
-                    raise exc
+                    raise
                 self._bearer_token = new_token
                 self._open()
 

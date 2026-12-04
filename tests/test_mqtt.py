@@ -161,13 +161,29 @@ class TestConnect:
         assert len(broker.clients) == 1
         assert not client.is_connected
 
+    def test_auth_refusal_with_halting_refresh_raises_without_retry(self, broker):
+        broker.connack = NOT_AUTHORIZED
+        client = None
+
+        def refresher():
+            client.halt_reconnects()
+            return "Bearer new"
+
+        client = LandbookMQTTClient(
+            uid="u1", bearer_token="Bearer expired", token_refresher=refresher
+        )
+
+        with pytest.raises(ConnectionError, match="not authorized"):
+            client.connect()
+
+        assert len(broker.clients) == 1
+        assert not client.is_connected
+
     def test_non_auth_connection_failure_does_not_refresh_token(self, broker, monkeypatch):
         monkeypatch.setattr(mqtt_module, "CONNECT_TIMEOUT", 0.01)
         broker.connack = None
         refresher = MagicMock(return_value="Bearer new")
-        client = LandbookMQTTClient(
-            uid="u1", bearer_token="Bearer old", token_refresher=refresher
-        )
+        client = LandbookMQTTClient(uid="u1", bearer_token="Bearer old", token_refresher=refresher)
 
         with pytest.raises(ConnectionError, match="timed out"):
             client.connect()
