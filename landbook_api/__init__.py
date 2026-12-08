@@ -23,7 +23,7 @@ from .api import (
 from .const import DEFAULT_REGION, REGIONS
 from .mqtt_client import LandbookMQTTClient
 
-__version__ = "0.10.2"  # x-release-please-version
+__version__ = "0.11.0"  # x-release-please-version
 
 __all__ = [
     "DEFAULT_REGION",

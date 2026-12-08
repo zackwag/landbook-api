@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/zackwag/landbook-api/compare/v0.10.2...v0.11.0) (2026-12-08)
+
+
+### Features
+
+* add get_tsl_model for the full, unfiltered TSL ([#47](https://github.com/zackwag/landbook-api/issues/47)) ([d5e9106](https://github.com/zackwag/landbook-api/commit/d5e910687b41da6c1376bc135215eb2ce91f5a6f))
+
 ## [0.10.2](https://github.com/zackwag/landbook-api/compare/v0.10.1...v0.10.2) (2026-12-04)
 
 
