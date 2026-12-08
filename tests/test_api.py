@@ -13,11 +13,13 @@ from landbook_api.api import (
     async_get_device_attributes,
     async_get_device_list,
     async_get_tsl,
+    async_get_tsl_model,
     async_login,
     async_refresh_token,
     get_device_attributes,
     get_device_list,
     get_tsl,
+    get_tsl_model,
     login,
     refresh_token,
 )
@@ -282,6 +284,36 @@ class TestGetTSL:
         assert get_tsl("Bearer tok", "pk1") == []
 
 
+class TestGetTSLModel:
+    @patch("landbook_api.api.urllib.request.urlopen")
+    def test_returns_full_model_unfiltered(self, mock_urlopen):
+        model = {
+            "properties": [
+                {
+                    "code": "remain_time",
+                    "type": "PROPERTY",
+                    "subType": "R",
+                    "dataType": "INT",
+                    "specs": {"unit": "min"},
+                },
+                {"code": "power", "type": "PROPERTY", "subType": "RW", "dataType": "BOOL"},
+            ],
+            "events": [{"code": "fault", "type": "EVENT"}],
+            "services": [],
+        }
+        mock_urlopen.return_value = _mock_urlopen({"code": 200, "data": model})
+        assert get_tsl_model("Bearer tok", "pk1") == model
+        req = mock_urlopen.call_args[0][0]
+        assert "/v2/binding/enduserapi/productTSL?pk=pk1" in req.full_url
+        assert req.get_header("Authorization") == "Bearer tok"
+
+    @patch("landbook_api.api.urllib.request.urlopen")
+    def test_rejection_raises(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_urlopen({"code": 5032, "msg": "product not found"})
+        with pytest.raises(LandbookAPIError, match="product not found"):
+            get_tsl_model("Bearer tok", "pk1")
+
+
 class TestRefreshToken:
     @patch("landbook_api.api.urllib.request.urlopen")
     def test_returns_new_token_pair(self, mock_urlopen):
@@ -376,6 +408,13 @@ class TestAsyncWrappers:
         mock_urlopen.return_value = _mock_urlopen({"code": 200, "data": {"properties": props}})
         assert asyncio.run(async_get_tsl("Bearer tok", "pk1")) == props
         assert "pk=pk1" in mock_urlopen.call_args[0][0].full_url
+
+    @patch("landbook_api.api.urllib.request.urlopen")
+    def test_async_get_tsl_model(self, mock_urlopen):
+        model = {"properties": [{"code": "b", "type": "PROPERTY", "subType": "R"}]}
+        mock_urlopen.return_value = _mock_urlopen({"code": 200, "data": model})
+        assert asyncio.run(async_get_tsl_model("Bearer tok", "pk1", "eu")) == model
+        assert mock_urlopen.call_args[0][0].full_url.startswith(REGIONS["eu"]["api_base"])
 
     @patch("landbook_api.api.urllib.request.urlopen")
     def test_async_get_device_attributes(self, mock_urlopen):
