@@ -193,11 +193,22 @@ def get_device_list(bearer_token: str, region: str = DEFAULT_REGION) -> list[dic
     return data.get("list", [])
 
 
-def get_tsl(bearer_token: str, pk: str, region: str = DEFAULT_REGION) -> list[dict]:
-    """Return the product's writable properties, in display order."""
-    data = _request(
+def get_tsl_model(bearer_token: str, pk: str, region: str = DEFAULT_REGION) -> dict:
+    """Return the product's full, unfiltered TSL model.
+
+    Includes read-only properties (telemetry), events and services, each
+    with its `dataType` and `specs` (units, ranges, enum labels) as the
+    server sent them — what's needed to support a product nobody has
+    mapped yet. Use get_tsl() for just the writable properties.
+    """
+    return _request(
         region, "/v2/binding/enduserapi/productTSL", token=bearer_token, query={"pk": pk}
     )
+
+
+def get_tsl(bearer_token: str, pk: str, region: str = DEFAULT_REGION) -> list[dict]:
+    """Return the product's writable properties, in display order."""
+    data = get_tsl_model(bearer_token, pk, region)
     properties = [
         p
         for p in data.get("properties", [])
@@ -232,6 +243,10 @@ async def async_refresh_token(
 
 async def async_get_device_list(bearer_token: str, region: str = DEFAULT_REGION) -> list[dict]:
     return await asyncio.to_thread(get_device_list, bearer_token, region)
+
+
+async def async_get_tsl_model(bearer_token: str, pk: str, region: str = DEFAULT_REGION) -> dict:
+    return await asyncio.to_thread(get_tsl_model, bearer_token, pk, region)
 
 
 async def async_get_tsl(bearer_token: str, pk: str, region: str = DEFAULT_REGION) -> list[dict]:

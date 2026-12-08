@@ -17,7 +17,7 @@ pip install landbook-api
 ## Usage
 
 ```python
-from landbook_api import login, get_device_list, get_tsl, LandbookMQTTClient
+from landbook_api import login, get_device_list, get_tsl, get_tsl_model, LandbookMQTTClient
 
 bearer_token, uid, refresh_token = login("you@example.com", "your-password", region="us")
 
@@ -25,7 +25,10 @@ devices = get_device_list(bearer_token, region="us")
 pk = devices[0]["productKey"]
 dk = devices[0]["deviceKey"]
 
-properties = get_tsl(bearer_token, pk, region="us")
+properties = get_tsl(bearer_token, pk, region="us")  # writable properties only
+
+# Full model: read-only telemetry, events and services, with units/specs.
+model = get_tsl_model(bearer_token, pk, region="us")
 
 client = LandbookMQTTClient(uid, bearer_token)
 client.connect()
@@ -45,7 +48,7 @@ client.on_connect = lambda: client.send_read(device_id, pk, dk, [p["code"] for p
 
 An unexpected disconnect is retried automatically (calling `token_refresher`, if one was passed, before each attempt) until `disconnect()` or `halt_reconnects()`. Writes sent while the connection is briefly down are queued and replayed on reconnect; reads are dropped, so `on_connect` is the place to re-read state.
 
-Async equivalents (`async_login`, `async_get_device_list`, `async_get_tsl`, `async_refresh_token`, `async_get_device_attributes`) are also exported — each wraps the sync call in a thread executor.
+Async equivalents (`async_login`, `async_get_device_list`, `async_get_tsl`, `async_get_tsl_model`, `async_refresh_token`, `async_get_device_attributes`) are also exported — each wraps the sync call in a thread executor.
 
 ## Supported Regions
 
